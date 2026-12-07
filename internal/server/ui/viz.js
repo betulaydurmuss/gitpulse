@@ -651,10 +651,11 @@
     el("line", { x1: L, y1: y(avg), x2: W - R, y2: y(avg), class: "redline", "stroke-dasharray": "8 4 2 4", "stroke-width": 1 }, svg);
     text(svg, W - R, y(avg) - 4, `DATUM  AVG ${avg.toFixed(1)}/WK`, { "text-anchor": "end", class: "red-text" });
     dimension(svg, L - 22, ground, L - 22, y(maxC), `${maxC} MAX`, true);
-    let lastMonth = "";
+    let lastMonth = "", lastLabel = -1e9;
     weeks.forEach((w, i) => {
       const m = w.start.slice(0, 7);
-      if (m !== lastMonth && (i === 0 || Number(m.slice(5)) % 3 === 1)) {
+      if (m !== lastMonth && (i === 0 || Number(m.slice(5)) % 3 === 1) && L + i * bw - lastLabel > 70) {
+        lastLabel = L + i * bw;
         const x = L + i * bw;
         el("line", { x1: x, y1: ground + 14, x2: x, y2: ground + 22, class: "ink" }, svg);
         text(svg, x + 2, ground + 34, m, {});
