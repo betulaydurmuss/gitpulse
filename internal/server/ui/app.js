@@ -10,6 +10,7 @@
   const SHEETS = {
     plan: { no: "S-01", title: "Site plan", scale: "NTS", render: plan },
     city: { no: "S-02", title: "Code city", scale: "ISO", render: city },
+    hotspots: { no: "S-03", title: "Hotspots", scale: "LOG", render: hotspots },
   };
 
   const state = { meta: null, head: "", cityCtl: null, sort: "hotspot", q: "", lastECN: null };
@@ -234,6 +235,62 @@
       $("#play", root).addEventListener("click", () => {
         ctl.play((i) => { slider.value = i; out.textContent = day(data.times[i]); });
       });
+    });
+  }
+
+  /* ---------- S-03 hotspots ---------- */
+  async function hotspots(_, quiet) {
+    const q = new URLSearchParams({ sort: state.sort, limit: "5000" });
+    if (state.q) q.set("q", state.q);
+    const files = await api("/api/files?" + q);
+    const all = state.q ? await api("/api/files?limit=5000") : files;
+    const maxHot = Math.max(0.001, ...all.map((f) => f.hotspot));
+    const rank = new Map(all.slice().sort((a, b) => b.hotspot - a.hotspot).slice(0, 5).map((f, i) => [f.path, i + 1]));
+    const rows = files.slice(0, 300).map((f) => `
+      <tr data-href="${fileLink(f.path)}">
+        <td class="path">${rank.has(f.path) ? `<span class="delta">${rank.get(f.path)}</span>` : ""}${path(f.path)}</td>
+        <td class="n">${f.commits}</td>
+        <td class="n">${fmt(f.lines)}</td>
+        <td class="n">${fmt(f.churn)}</td>
+        <td>${esc(f.owner)} <span class="muted mono">${(f.owner_share * 100).toFixed(0)}%</span>${f.orphaned ? ' <span class="red mono">gone</span>' : ""}</td>
+        <td class="n${f.bus_factor === 1 ? " red" : ""}">${f.bus_factor}</td>
+        <td class="mono">${day(f.last)}</td>
+        <td>${dim(f.hotspot, maxHot, rank.has(f.path))}</td>
+      </tr>`).join("");
+    const sortBtn = (key, label, cls) => `<th class="${cls || ""}"><button type="button" data-sort="${key}"${state.sort === key ? ' aria-sort="descending"' : ""}>${label}</button></th>`;
+    const html = `
+      <div class="sheet-head">
+        <h1><small>Door and window schedule, for code</small>Hotspots</h1>
+        <div class="tools">
+          <label class="field">Find <input type="search" id="q" value="${esc(state.q)}" placeholder="path or owner"></label>
+        </div>
+      </div>
+      <div class="grid g-wide">
+        <section class="detail bare">
+          <div class="scroll">
+            <table class="schedule" id="hot-table">
+              <thead><tr>${sortBtn("path", "File")}${sortBtn("commits", "Commits", "n")}${sortBtn("lines", "Lines", "n")}${sortBtn("churn", "Churn", "n")}<th>Owner</th><th class="n">Knowers</th>${sortBtn("age", "Last")}${sortBtn("hotspot", "Hotspot")}</tr></thead>
+              <tbody>${rows || '<tr><td colspan="8" class="empty">Nothing matches</td></tr>'}</tbody>
+            </table>
+          </div>
+          <p class="foot-note">${files.length} files${state.q ? ` matching "${esc(state.q)}"` : ""}. Hotspot = change frequency x square root of size, both relative to the largest. Knowers = people needed to cover 80% of the file's churn.</p>
+        </section>
+        <section class="detail corner">
+          ${detailTitle(1, "S-03", "Survey", "commits against lines")}
+          <div class="viz" id="scatter"></div>
+          <p class="foot-note">Files in the hatched zone are big and keep changing: refactoring them pays back first.</p>
+        </section>
+      </div>`;
+    return mount(html, (root) => {
+      V.scatter($("#scatter", root), all, { onPick: (p) => { location.hash = fileLink(p); } });
+      root.querySelectorAll("[data-sort]").forEach((b) => b.addEventListener("click", () => { state.sort = b.dataset.sort; route(true); }));
+      const input = $("#q", root);
+      let t = 0;
+      input.addEventListener("input", () => {
+        clearTimeout(t);
+        t = setTimeout(async () => { state.q = input.value.trim(); await route(true); const i = $("#q"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 250);
+      });
+      if (!quiet && state.q) input.focus();
     });
   }
 
