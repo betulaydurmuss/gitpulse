@@ -463,5 +463,97 @@
     };
   }
 
-  window.Viz = { city, tip, untip, esc, fmt, base, district };
+  /* ---------- S-01: floor plan of the directories ---------- */
+
+  function squarify(items, x, y, w, h) {
+    const out = [];
+    const total = items.reduce((s, i) => s + i.value, 0) || 1;
+    const scale = (w * h) / total;
+    let rest = items.map((i) => Object.assign({}, i, { area: i.value * scale }));
+    while (rest.length) {
+      const short = Math.min(w, h);
+      let row = [rest[0]];
+      let worst = ratio(row, short);
+      let i = 1;
+      while (i < rest.length) {
+        const next = row.concat(rest[i]);
+        const r = ratio(next, short);
+        if (r > worst) break;
+        row = next; worst = r; i++;
+      }
+      const sum = row.reduce((s, r) => s + r.area, 0);
+      if (w >= h) {
+        const cw = sum / h;
+        let cy = y;
+        for (const r of row) { const ch = r.area / cw; out.push(Object.assign(r, { x, y: cy, w: cw, h: ch })); cy += ch; }
+        x += cw; w -= cw;
+      } else {
+        const ch = sum / w;
+        let cx = x;
+        for (const r of row) { const cw = r.area / ch; out.push(Object.assign(r, { x: cx, y, w: cw, h: ch })); cx += cw; }
+        y += ch; h -= ch;
+      }
+      rest = rest.slice(row.length);
+    }
+    return out;
+  }
+  function ratio(row, short) {
+    const sum = row.reduce((s, r) => s + r.area, 0);
+    const mx = Math.max(...row.map((r) => r.area)), mn = Math.min(...row.map((r) => r.area));
+    return Math.max((short * short * mx) / (sum * sum), (sum * sum) / (short * short * mn));
+  }
+
+  function floorplan(host, files, opts) {
+    opts = opts || {};
+    const W = 900, H = 520, M = 34;
+    const svg = svgRoot(host, W, H, "Floor plan of the repository by directory");
+    hatches(svg);
+    const rooms = new Map();
+    for (const f of files) {
+      const d = district(f.path);
+      const r = rooms.get(d) || { name: d, value: 0, files: 0, hot: 0, commits: 0 };
+      r.value += f.lines; r.files++; r.commits += f.commits; r.hot = Math.max(r.hot, f.hotspot);
+      rooms.set(d, r);
+    }
+    const list = [...rooms.values()].filter((r) => r.value > 0).sort((a, b) => b.value - a.value);
+    const laid = squarify(list, M, M, W - 2 * M, H - 2 * M);
+    // Outer wall, drawn double.
+    el("rect", { x: M - 6, y: M - 6, width: W - 2 * M + 12, height: H - 2 * M + 12, class: "ink", "stroke-width": 2 }, svg);
+    el("rect", { x: M - 2, y: M - 2, width: W - 2 * M + 4, height: H - 2 * M + 4, class: "ink", "stroke-width": 1 }, svg);
+    const total = list.reduce((s, r) => s + r.value, 0);
+    laid.forEach((r, i) => {
+      const g = el("g", { class: "hit", tabindex: 0, role: "link", "aria-label": `${r.name}: ${r.value} lines` }, svg);
+      const hotRoom = r.hot >= 0.5;
+      el("rect", { x: r.x, y: r.y, width: r.w, height: r.h, fill: hotRoom ? "url(#h-red)" : "transparent", opacity: hotRoom ? 0.55 : 1 }, g);
+      el("rect", { x: r.x + 1.5, y: r.y + 1.5, width: Math.max(0, r.w - 3), height: Math.max(0, r.h - 3), class: hotRoom ? "redline" : "ink", "stroke-width": 2.2 }, g);
+      // A door: a gap in the wall with its swing arc.
+      const dw = Math.min(22, r.w / 3, r.h / 3);
+      if (dw > 8) {
+        const dx = r.x + r.w - dw - 6, dy = r.y + r.h - 1.5;
+        el("line", { x1: dx, y1: dy, x2: dx + dw, y2: dy, stroke: color("--paper"), "stroke-width": 4 }, g);
+        el("path", { d: `M${dx} ${dy} L${dx} ${dy - dw} A${dw} ${dw} 0 0 1 ${dx + dw} ${dy}`, class: "ink", "stroke-width": 0.8 }, g);
+      }
+      if (r.w > 60 && r.h > 34) {
+        text(g, r.x + 9, r.y + 19, r.name.toUpperCase(), { class: hotRoom ? "lbl red-text" : "lbl" });
+        text(g, r.x + 9, r.y + 33, `${fmt(r.value)} LN  ${r.files} F`, {});
+        if (r.h > 60 && r.w > 110) text(g, r.x + 9, r.y + 47, `${Math.round((r.value / total) * 100)}% OF FLOOR`, {});
+      } else if (r.w > 26 && r.h > 16) {
+        text(g, r.x + 4, r.y + 13, String(i + 1), {});
+      }
+      g.addEventListener("mousemove", (ev) => tip(ev, `<b>${esc(r.name)}</b>${fmt(r.value)} lines in ${r.files} files<br>${r.commits} file changes` + (hotRoom ? `<br><span class="red">contains a hotspot (${r.hot.toFixed(2)})</span>` : "")));
+      g.addEventListener("mouseleave", untip);
+      const go = () => opts.onPick && opts.onPick(r.name);
+      g.addEventListener("click", go);
+      g.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+    });
+    dimension(svg, M, H - 12, W - M, H - 12, `${fmt(total)} LINES`, false);
+    text(svg, W - M, 22, "PLAN  NTS", { "text-anchor": "end", class: "lbl" });
+    // North arrow.
+    const na = el("g", { transform: `translate(${M + 10} 16)` }, svg);
+    el("path", { d: "M0 10 L5 -6 L10 10 L5 5 Z", class: "ink" }, na);
+    text(na, 14, 6, "N", { class: "lbl" });
+    return svg;
+  }
+
+  window.Viz = { city, floorplan, tip, untip, esc, fmt, base, district };
 })();
