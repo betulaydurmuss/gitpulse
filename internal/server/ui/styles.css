@@ -215,7 +215,7 @@ h2.detail-title em { font-style: normal; font: 11px var(--mono); letter-spacing:
 .schedule th button { background: none; border: 0; padding: 0; cursor: pointer; letter-spacing: inherit; text-transform: inherit; font-weight: inherit; }
 .schedule th button[aria-sort]::after { content: " \25BE"; color: var(--red); }
 .schedule td.n, .schedule th.n { text-align: right; font-family: var(--mono); }
-.schedule td.mono { font-family: var(--mono); font-size: 12px; }
+.schedule td.mono { font-family: var(--mono); font-size: 12px; white-space: nowrap; }
 .schedule tr.row-link { cursor: pointer; }
 .schedule tr.row-link:hover td { background: var(--faint); }
 .schedule .path { font-family: var(--mono); font-size: 12px; word-break: break-all; }
