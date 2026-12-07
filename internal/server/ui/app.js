@@ -11,6 +11,7 @@
     plan: { no: "S-01", title: "Site plan", scale: "NTS", render: plan },
     city: { no: "S-02", title: "Code city", scale: "ISO", render: city },
     hotspots: { no: "S-03", title: "Hotspots", scale: "LOG", render: hotspots },
+    coupling: { no: "S-04", title: "Coupling", scale: "NTS", render: coupling },
   };
 
   const state = { meta: null, head: "", cityCtl: null, sort: "hotspot", q: "", lastECN: null };
@@ -291,6 +292,32 @@
         t = setTimeout(async () => { state.q = input.value.trim(); await route(true); const i = $("#q"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 250);
       });
       if (!quiet && state.q) input.focus();
+    });
+  }
+
+  /* ---------- S-04 coupling ---------- */
+  async function coupling() {
+    const pairs = await api("/api/coupling");
+    const html = `
+      <div class="sheet-head">
+        <h1><small>Wiring diagram</small>Change coupling</h1>
+        <p>Two files are wired together when they keep changing in the same commits. Thick wires share many commits; red wires change together at least 70% of the time, which usually means a hidden dependency.</p>
+      </div>
+      <section class="detail corner">
+        ${detailTitle(1, "S-04", "Wiring", `${Math.min(36, pairs.length)} strongest of ${pairs.length}`)}
+        <div class="viz" id="wires"></div>
+      </section>
+      <section class="detail bare">
+        ${detailTitle(2, "S-04", "Circuit schedule")}
+        <div class="scroll">
+          <table class="schedule">
+            <thead><tr><th class="n">Shared</th><th class="n">Degree</th><th>File</th><th>Changes with</th></tr></thead>
+            <tbody>${pairs.slice(0, 120).map((p) => `<tr><td class="n">${p.shared}</td><td class="n${p.degree >= 0.7 ? " red" : ""}">${(p.degree * 100).toFixed(0)}%</td><td class="path"><a href="${fileLink(p.a)}">${path(p.a)}</a></td><td class="path"><a href="${fileLink(p.b)}">${path(p.b)}</a></td></tr>`).join("") || '<tr><td colspan="4" class="empty">No coupled files yet</td></tr>'}</tbody>
+          </table>
+        </div>
+      </section>`;
+    return mount(html, (root) => {
+      V.wiring($("#wires", root), pairs, { onPick: (p) => { location.hash = fileLink(p); } });
     });
   }
 
