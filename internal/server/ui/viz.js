@@ -555,5 +555,59 @@
     return svg;
   }
 
-  window.Viz = { city, floorplan, tip, untip, esc, fmt, base, district };
+  /* ---------- S-04: coupling as a wiring diagram ---------- */
+
+  function wiring(host, pairs, opts) {
+    opts = opts || {};
+    const top = pairs.slice(0, opts.limit || 36);
+    const W = 1000;
+    if (!top.length) { host.innerHTML = '<div class="empty">No files change together often enough yet</div>'; return null; }
+    const nodes = [...new Set(top.flatMap((p) => [p.a, p.b]))].sort();
+    const gapX = (W - 80) / Math.max(1, nodes.length - 1);
+    const xOf = new Map(nodes.map((n, i) => [n, 40 + i * gapX]));
+    const maxSpan = Math.max(...top.map((p) => Math.abs(xOf.get(p.a) - xOf.get(p.b))));
+    const k = Math.min(1, 300 / (maxSpan / 2 || 1));
+    const baseY = Math.max(140, (maxSpan / 2) * k + 30);
+    const H = baseY + 170;
+    const svg = svgRoot(host, W, H, "Wiring diagram of files that change together");
+    hatches(svg);
+    const maxShared = Math.max(...top.map((p) => p.shared));
+    el("line", { x1: 20, y1: baseY, x2: W - 20, y2: baseY, class: "ink", "stroke-width": 1.4 }, svg);
+    el("line", { x1: 20, y1: baseY + 4, x2: W - 20, y2: baseY + 4, class: "faint" }, svg);
+    const arcs = [];
+    for (const p of top.slice().reverse()) {
+      const x1 = Math.min(xOf.get(p.a), xOf.get(p.b)), x2 = Math.max(xOf.get(p.a), xOf.get(p.b));
+      const rx = (x2 - x1) / 2, ry = rx * k;
+      const strong = p.degree >= 0.7;
+      const path = el("path", {
+        d: `M${x1} ${baseY} A${rx} ${ry} 0 0 1 ${x2} ${baseY}`,
+        class: strong ? "redline hit" : "ink hit",
+        "stroke-width": 0.8 + (p.shared / maxShared) * 4,
+        opacity: 0.85,
+      }, svg);
+      path.addEventListener("mousemove", (ev) => tip(ev, `<b>${esc(p.a)}</b><b>${esc(p.b)}</b>changed together in ${p.shared} commits<br>coupling ${(p.degree * 100).toFixed(0)}%` + (strong ? '<br><span class="red">strong: a change to one usually needs the other</span>' : "")));
+      path.addEventListener("mouseleave", untip);
+      arcs.push({ path, p });
+    }
+    for (const n of nodes) {
+      const x = xOf.get(n);
+      const g = el("g", { class: "hit", tabindex: 0, role: "link", "aria-label": n }, svg);
+      el("rect", { x: x - 4, y: baseY - 4, width: 8, height: 8, fill: color("--paper"), class: "ink", "stroke-width": 1.2 }, g);
+      el("line", { x1: x, y1: baseY + 4, x2: x, y2: baseY + 14, class: "ink" }, g);
+      const t = text(g, x + 3, baseY + 20, base(n), { transform: `rotate(55 ${x + 3} ${baseY + 20})` });
+      t.setAttribute("class", "");
+      g.addEventListener("mouseenter", (ev) => {
+        for (const a of arcs) a.path.setAttribute("opacity", a.p.a === n || a.p.b === n ? 1 : 0.12);
+        tip(ev, `<b>${esc(n)}</b>${arcs.filter((a) => a.p.a === n || a.p.b === n).length} coupled partners shown`);
+      });
+      g.addEventListener("mouseleave", () => { for (const a of arcs) a.path.setAttribute("opacity", 0.85); untip(); });
+      const go = () => opts.onPick && opts.onPick(n);
+      g.addEventListener("click", go);
+      g.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+    }
+    text(svg, 20, 18, "WIRING DIAGRAM  /  TERMINALS SORTED BY PATH", { class: "lbl" });
+    return svg;
+  }
+
+  window.Viz = { city, floorplan, wiring, tip, untip, esc, fmt, base, district };
 })();
