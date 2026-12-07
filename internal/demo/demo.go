@@ -242,7 +242,7 @@ func (g *Generator) commit(p *person, at time.Time, frac float64) gitlog.Commit 
 	primary := g.files[pick]
 	touched := []file{primary}
 	for _, partner := range primary.partOf {
-		if g.rng.Float64() < 0.6 {
+		if g.rng.Float64() < 0.8 {
 			for _, f := range g.files {
 				if f.path == partner && f.born <= frac {
 					touched = append(touched, f)
