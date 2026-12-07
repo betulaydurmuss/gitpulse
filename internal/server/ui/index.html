@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gitpulse</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="strip">
+  <div class="strip-mark">
+    <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M4 34V14l10-8 10 8v20M24 34V20l6-5 6 5v14M2 34h36" /><path class="mark-red" d="M8 22h6v6H8z" /></svg>
+    <div>
+      <b>GITPULSE</b>
+      <span id="repo-name">-</span>
+    </div>
+  </div>
+  <nav class="sheets" aria-label="Sheets">
+    <a href="#/plan" data-sheet="plan"><i>S-01</i>Site plan</a>
+    <a href="#/city" data-sheet="city"><i>S-02</i>Code city</a>
+    <a href="#/hotspots" data-sheet="hotspots"><i>S-03</i>Hotspots</a>
+    <a href="#/coupling" data-sheet="coupling"><i>S-04</i>Coupling</a>
+    <a href="#/owners" data-sheet="owners"><i>S-05</i>Knowledge</a>
+    <a href="#/timeline" data-sheet="timeline"><i>S-06</i>Elevation</a>
+  </nav>
+  <div class="strip-tools">
+    <span class="live" id="live" title="Change notices from the repository"><b></b><em>offline</em></span>
+    <button type="button" id="print-mode" class="toggle" aria-pressed="false" title="Switch between blueprint and whiteprint">Whiteprint</button>
+  </div>
+</header>
+
+<main id="drawing" class="drawing">
+  <div class="zones zones-top" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span></div>
+  <div class="zones zones-side" aria-hidden="true"><span>A</span><span>B</span><span>C</span><span>D</span></div>
+  <div id="sheet" class="sheet" tabindex="-1"></div>
+
+  <aside class="title-block" aria-label="Title block">
+    <div class="tb-row tb-project"><small>Project</small><b id="tb-project">-</b></div>
+    <div class="tb-row tb-title"><small>Sheet title</small><b id="tb-title">-</b></div>
+    <div class="tb-grid">
+      <div><small>Sheet</small><b id="tb-sheet">-</b></div>
+      <div><small>Rev</small><b id="tb-rev">-</b></div>
+      <div><small>Scale</small><b id="tb-scale">NTS</b></div>
+      <div><small>Date</small><b id="tb-date">-</b></div>
+    </div>
+    <div class="tb-row tb-ecn" id="tb-ecn"><small>Last change notice</small><b>-</b></div>
+  </aside>
+</main>
+
+<div id="tip" class="tip" role="tooltip" hidden></div>
+<div id="ecn" class="ecn" hidden></div>
+
+<template id="tpl-error">
+  <div class="void">
+    <div class="void-cross" aria-hidden="true"></div>
+    <h2>Sheet void</h2>
+    <p class="void-msg"></p>
+  </div>
+</template>
+
+<script src="viz.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
