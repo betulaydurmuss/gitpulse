@@ -521,6 +521,47 @@
     });
   }
 
+  /* ---------- live change notices ---------- */
+  let refreshTimer = 0;
+  function connect() {
+    const live = $("#live");
+    const es = new EventSource("/api/stream" + (token ? "?token=" + encodeURIComponent(token) : ""));
+    es.addEventListener("hello", (e) => {
+      live.classList.add("on");
+      live.querySelector("em").textContent = "live";
+      const d = JSON.parse(e.data);
+      if (d.head) state.head = d.head;
+    });
+    es.addEventListener("commit", (e) => {
+      const u = JSON.parse(e.data);
+      state.head = u.head;
+      $("#tb-rev").textContent = u.head.slice(0, 7);
+      if (!u.latest) return;
+      const c = u.latest;
+      const ecn = $("#tb-ecn");
+      ecn.querySelector("b").textContent = `${c.hash.slice(0, 7)} ${c.author}: ${c.subject}`;
+      ecn.classList.add("fresh");
+      setTimeout(() => ecn.classList.remove("fresh"), 4000);
+      const toast = $("#ecn");
+      toast.innerHTML = `<b>Change notice ${esc(c.hash.slice(0, 7))}</b>${esc(c.subject)}<br><span>${esc(c.author)} touched ${c.changes.length} file${c.changes.length === 1 ? "" : "s"}</span>`;
+      toast.hidden = false;
+      clearTimeout(state.lastECN);
+      state.lastECN = setTimeout(() => { toast.hidden = true; }, 4500);
+      if (state.cityCtl) state.cityCtl.pulse(c.changes.map((ch) => ch.path));
+      clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => {
+        const name = location.hash.replace(/^#\/?/, "").split("/")[0];
+        // Typing in the search box must not be interrupted by a refresh.
+        if (name === "hotspots" && document.activeElement && document.activeElement.id === "q") return;
+        route(true);
+      }, 800);
+    });
+    es.onerror = () => {
+      live.classList.remove("on");
+      live.querySelector("em").textContent = "offline";
+    };
+  }
+
   /* ---------- start ---------- */
   async function start() {
     try {
@@ -533,6 +574,7 @@
     }
     window.addEventListener("hashchange", () => route(false));
     await route(false);
+    connect();
   }
   start();
 })();
