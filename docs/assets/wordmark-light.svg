@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="84" viewBox="0 0 420 84" role="img" aria-label="gitpulse">
+  <g fill="none" stroke="#1c4c8c" stroke-width="2" stroke-linejoin="round">
+    <path d="M8 70V30l18-14 18 14v40M44 70V42l11-9 11 9v28M2 70h70"/>
+  </g>
+  <path d="M16 46h11v11H16z" fill="none" stroke="#c42a1e" stroke-width="2"/>
+  <text x="90" y="50" font-family="Bahnschrift, DIN Alternate, Arial Narrow, sans-serif" font-size="38" font-weight="600" letter-spacing="9" fill="#1c4c8c">GITPULSE</text>
+  <line x1="92" y1="62" x2="400" y2="62" stroke="#1c4c8c" stroke-width="1" stroke-dasharray="6 3"/>
+  <text x="92" y="78" font-family="Consolas, monospace" font-size="12" letter-spacing="1" fill="#1c4c8c" opacity=".75">DRAWINGS OF A CODEBASE  /  SHEET 1 OF 6</text>
+</svg>
