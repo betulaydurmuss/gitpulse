@@ -286,5 +286,5 @@ func (g *Generator) commit(p *person, at time.Time, frac float64) gitlog.Commit 
 
 func (g *Generator) hash() string {
 	g.n++
-	return fmt.Sprintf("%08x%032x", g.n, g.rng.Uint64())[:40]
+	return fmt.Sprintf("%016x%016x%08x", g.rng.Uint64(), g.rng.Uint64(), uint32(g.n)) // #nosec G115 -- counter only disambiguates
 }
