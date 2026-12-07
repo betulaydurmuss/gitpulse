@@ -679,16 +679,18 @@
     hatches(svg);
     if (!files.length) return svg;
     const maxC = Math.max(...files.map((f) => f.commits)), maxL = Math.max(...files.map((f) => f.lines));
-    const lx = (v) => L + (Math.log10(v + 1) / Math.log10(maxC + 1)) * (W - L - R);
-    const ly = (v) => H - B - (Math.log10(v + 1) / Math.log10(maxL + 1)) * (H - T - B);
+    const minC = Math.max(1, Math.min(...files.map((f) => f.commits)) * 0.7), minL = Math.max(1, Math.min(...files.map((f) => f.lines)) * 0.7);
+    const scale = (v, lo, hi) => (Math.log10(Math.max(v, lo)) - Math.log10(lo)) / (Math.log10(hi * 1.15) - Math.log10(lo) || 1);
+    const lx = (v) => L + scale(v, minC, maxC) * (W - L - R);
+    const ly = (v) => H - B - scale(v, minL, maxL) * (H - T - B);
     // The zone where big files change often.
     const zx = lx(maxC * 0.25), zy = ly(maxL * 0.2);
     el("rect", { x: zx, y: T, width: W - R - zx, height: zy - T, fill: "url(#h-red)", opacity: 0.35 }, svg);
     el("rect", { x: zx, y: T, width: W - R - zx, height: zy - T, class: "redline", "stroke-dasharray": "5 3", "stroke-width": 1 }, svg);
     text(svg, W - R - 6, T + 14, "HOTSPOT ZONE", { "text-anchor": "end", class: "red-text" });
-    for (const v of [1, 10, 100, 1000, 10000]) {
-      if (v <= maxC) { el("line", { x1: lx(v), y1: T, x2: lx(v), y2: H - B, class: "faint" }, svg); text(svg, lx(v), H - B + 14, fmt(v), { "text-anchor": "middle" }); }
-      if (v <= maxL) { el("line", { x1: L, y1: ly(v), x2: W - R, y2: ly(v), class: "faint" }, svg); text(svg, L - 6, ly(v) + 3, fmt(v), { "text-anchor": "end" }); }
+    for (const v of [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000]) {
+      if (v >= minC && v <= maxC * 1.15) { el("line", { x1: lx(v), y1: T, x2: lx(v), y2: H - B, class: "faint" }, svg); text(svg, lx(v), H - B + 14, fmt(v), { "text-anchor": "middle" }); }
+      if (v >= minL && v <= maxL * 1.15) { el("line", { x1: L, y1: ly(v), x2: W - R, y2: ly(v), class: "faint" }, svg); text(svg, L - 6, ly(v) + 3, fmt(v), { "text-anchor": "end" }); }
     }
     el("polyline", { points: `${L},${T} ${L},${H - B} ${W - R},${H - B}`, class: "ink", "stroke-width": 1.2 }, svg);
     text(svg, (L + W - R) / 2, H - 10, "COMMITS (LOG)", { "text-anchor": "middle", class: "lbl" });
