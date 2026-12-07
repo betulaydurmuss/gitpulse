@@ -588,6 +588,7 @@
       state.meta = await api("/api/meta");
       $("#repo-name").textContent = state.meta.name + (state.meta.mode === "demo" ? " (demo)" : "");
       $("#tb-project").textContent = state.meta.name;
+      state.head = (await api("/api/summary")).head;
     } catch (err) {
       voidSheet(err);
       return;
