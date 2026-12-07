@@ -670,5 +670,43 @@
     return svg;
   }
 
-  window.Viz = { city, floorplan, wiring, elevation, tip, untip, esc, fmt, base, district };
+  /* ---------- S-03: survey of commits against size ---------- */
+
+  function scatter(host, files, opts) {
+    opts = opts || {};
+    const W = 620, H = 420, L = 56, R = 18, T = 26, B = 46;
+    const svg = svgRoot(host, W, H, "Survey of change frequency against size");
+    hatches(svg);
+    if (!files.length) return svg;
+    const maxC = Math.max(...files.map((f) => f.commits)), maxL = Math.max(...files.map((f) => f.lines));
+    const lx = (v) => L + (Math.log10(v + 1) / Math.log10(maxC + 1)) * (W - L - R);
+    const ly = (v) => H - B - (Math.log10(v + 1) / Math.log10(maxL + 1)) * (H - T - B);
+    // The zone where big files change often.
+    const zx = lx(maxC * 0.25), zy = ly(maxL * 0.2);
+    el("rect", { x: zx, y: T, width: W - R - zx, height: zy - T, fill: "url(#h-red)", opacity: 0.35 }, svg);
+    el("rect", { x: zx, y: T, width: W - R - zx, height: zy - T, class: "redline", "stroke-dasharray": "5 3", "stroke-width": 1 }, svg);
+    text(svg, W - R - 6, T + 14, "HOTSPOT ZONE", { "text-anchor": "end", class: "red-text" });
+    for (const v of [1, 10, 100, 1000, 10000]) {
+      if (v <= maxC) { el("line", { x1: lx(v), y1: T, x2: lx(v), y2: H - B, class: "faint" }, svg); text(svg, lx(v), H - B + 14, fmt(v), { "text-anchor": "middle" }); }
+      if (v <= maxL) { el("line", { x1: L, y1: ly(v), x2: W - R, y2: ly(v), class: "faint" }, svg); text(svg, L - 6, ly(v) + 3, fmt(v), { "text-anchor": "end" }); }
+    }
+    el("polyline", { points: `${L},${T} ${L},${H - B} ${W - R},${H - B}`, class: "ink", "stroke-width": 1.2 }, svg);
+    text(svg, (L + W - R) / 2, H - 10, "COMMITS (LOG)", { "text-anchor": "middle", class: "lbl" });
+    text(svg, 14, (T + H - B) / 2, "LINES (LOG)", { "text-anchor": "middle", class: "lbl", transform: `rotate(-90 14 ${(T + H - B) / 2})` });
+    const top = new Set(files.slice().sort((a, b) => b.hotspot - a.hotspot).slice(0, 6).map((f) => f.path));
+    for (const f of files) {
+      const x = lx(f.commits), y = ly(f.lines);
+      const isTop = top.has(f.path);
+      const g = el("g", { class: "hit" }, svg);
+      el("path", { d: `M${x - 3} ${y}H${x + 3}M${x} ${y - 3}V${y + 3}`, class: isTop ? "redline" : "ink", "stroke-width": isTop ? 1.6 : 0.9, opacity: isTop ? 1 : 0.7 }, g);
+      if (isTop) el("circle", { cx: x, cy: y, r: 6, class: "redline", "stroke-width": 1 }, g);
+      el("circle", { cx: x, cy: y, r: 7, fill: "transparent" }, g);
+      g.addEventListener("mousemove", (ev) => tip(ev, `<b>${esc(f.path)}</b>${f.commits} commits, ${fmt(f.lines)} lines<br>hotspot ${f.hotspot.toFixed(2)}`));
+      g.addEventListener("mouseleave", untip);
+      g.addEventListener("click", () => opts.onPick && opts.onPick(f.path));
+    }
+    return svg;
+  }
+
+  window.Viz = { city, floorplan, wiring, elevation, scatter, tip, untip, esc, fmt, base, district };
 })();
