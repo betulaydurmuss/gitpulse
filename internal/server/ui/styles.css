@@ -334,8 +334,8 @@ a.chip:hover { border-color: var(--ink); }
 
 .ecn {
   position: fixed;
-  right: 26px;
-  bottom: 200px;
+  bottom: 24px;
+  left: 24px;
   z-index: 15;
   width: 320px;
   background: var(--paper);
