@@ -13,6 +13,7 @@
     hotspots: { no: "S-03", title: "Hotspots", scale: "LOG", render: hotspots },
     coupling: { no: "S-04", title: "Coupling", scale: "NTS", render: coupling },
     owners: { no: "S-05", title: "Knowledge", scale: "NTS", render: owners },
+    timeline: { no: "S-06", title: "Elevation", scale: "1 WK", render: timeline },
   };
 
   const state = { meta: null, head: "", cityCtl: null, sort: "hotspot", q: "", lastECN: null };
@@ -371,6 +372,43 @@
       </div>`;
     return mount(html, (root) => {
       root.querySelectorAll("[data-spark]").forEach((n) => V.spark(n, weekly(s.people[Number(n.dataset.spark)].name)));
+    });
+  }
+
+  /* ---------- S-06 elevation ---------- */
+  async function timeline() {
+    const [t, s] = await Promise.all([api("/api/timeline"), api("/api/summary")]);
+    const hours = new Array(24).fill(0), wd = new Array(7).fill(0);
+    for (const a of s.people) { a.hours.forEach((v, i) => { hours[i] += v; }); a.weekdays.forEach((v, i) => { wd[i] += v; }); }
+    const maxWd = Math.max(1, ...wd);
+    const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const html = `
+      <div class="sheet-head">
+        <h1><small>Front elevation, one column per week</small>Elevation</h1>
+        <p>Weekly commits stacked by author, with the five busiest people drawn in their own hatch. The dashed red datum is the average week.</p>
+      </div>
+      <section class="detail corner">
+        ${detailTitle(1, "S-06", "Elevation", `${t.weeks.length} weeks`)}
+        <div class="viz" id="elev"></div>
+      </section>
+      <div class="grid g-2">
+        <section class="detail">
+          ${detailTitle(2, "S-06", "Survey grid", "commits per day, last year")}
+          <div class="viz" id="survey"></div>
+        </section>
+        <section class="detail">
+          ${detailTitle(3, "S-06", "Scale rule", "commits by hour, local to each author")}
+          <div class="viz" id="ruler"></div>
+          <table class="schedule compact">
+            <thead><tr><th>Day</th><th class="n">Commits</th><th></th></tr></thead>
+            <tbody>${wd.map((v, i) => `<tr><td>${days[i]}</td><td class="n">${v}</td><td>${dim(v, maxWd, i >= 5 && v > maxWd * 0.3)}</td></tr>`).join("")}</tbody>
+          </table>
+        </section>
+      </div>`;
+    return mount(html, (root) => {
+      V.elevation($("#elev", root), t.weeks, s.people);
+      V.survey($("#survey", root), t.calendar);
+      V.ruler($("#ruler", root), hours);
     });
   }
 
