@@ -14,6 +14,7 @@
     coupling: { no: "S-04", title: "Coupling", scale: "NTS", render: coupling },
     owners: { no: "S-05", title: "Knowledge", scale: "NTS", render: owners },
     timeline: { no: "S-06", title: "Elevation", scale: "1 WK", render: timeline },
+    file: { no: "D-01", title: "File detail", scale: "1:1", render: fileSheet },
   };
 
   const state = { meta: null, head: "", cityCtl: null, sort: "hotspot", q: "", lastECN: null };
@@ -410,6 +411,60 @@
       V.survey($("#survey", root), t.calendar);
       V.ruler($("#ruler", root), hours);
     });
+  }
+
+  /* ---------- D-01 file ---------- */
+  async function fileSheet(p) {
+    const f = await api("/api/file?path=" + encodeURIComponent(p));
+    const maxTouch = Math.max(1, ...f.touches.map((t) => t.added + t.deleted));
+    const html = `
+      <div class="sheet-head">
+        <h1><small>${esc(V.district(f.path))}</small>${esc(V.base(f.path))}</h1>
+        <div class="tools"><a class="btn" href="#/hotspots">Back to schedule</a></div>
+      </div>
+      <div class="grid g-wide">
+        <div class="grid">
+          <section class="detail corner">
+            ${detailTitle(1, "D-01", "Section through time", "estimated lines")}
+            <div class="viz" id="profile"></div>
+          </section>
+          <section class="detail bare">
+            ${detailTitle(2, "D-01", "Revision schedule", `${f.touches.length} changes`)}
+            <div class="scroll">
+              <table class="schedule compact">
+                <thead><tr><th>Rev</th><th>Date</th><th>Description</th><th>By</th><th class="n">+/-</th><th></th></tr></thead>
+                <tbody>${f.touches.map((t) => `<tr><td class="mono">${esc(t.hash.slice(0, 7))}</td><td class="mono">${day(t.when)}</td><td>${esc(t.subject)}</td><td><a href="${authorLink(t.author)}">${esc(t.author)}</a></td><td class="n">+${t.added}/-${t.deleted}</td><td>${dim(t.added + t.deleted, maxTouch)}</td></tr>`).join("")}</tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+        <div class="grid">
+          <section class="detail">
+            ${detailTitle(3, "D-01", "Specification")}
+            <dl class="kv">
+              <dt>Path</dt><dd>${esc(f.path)}</dd>
+              <dt>Lines</dt><dd>${fmt(f.lines)}</dd>
+              <dt>Commits</dt><dd>${f.commits}</dd>
+              <dt>Churn</dt><dd>+${fmt(f.added)} / -${fmt(f.deleted)}</dd>
+              <dt>Hotspot</dt><dd class="${f.hotspot >= 0.5 ? "red" : ""}">${f.hotspot.toFixed(3)}</dd>
+              <dt>Knowers</dt><dd class="${f.bus_factor === 1 ? "red" : ""}">${f.bus_factor}</dd>
+              <dt>Created</dt><dd>${day(f.first)}</dd>
+              <dt>Last change</dt><dd>${day(f.last)} (${ago(f.last)})</dd>
+              ${f.renamed && f.renamed.length ? `<dt>Formerly</dt><dd>${f.renamed.map(esc).join("<br>")}</dd>` : ""}
+            </dl>
+          </section>
+          <section class="detail">
+            ${detailTitle(4, "D-01", "Ownership")}
+            ${shareBar(f.authors)}
+            ${f.orphaned ? `<p class="red mono">The owner has not committed within the stale window.</p>` : ""}
+          </section>
+          <section class="detail">
+            ${detailTitle(5, "D-01", "Wired to", "changes with")}
+            <div class="chips">${f.coupled.map((c) => { const o = c.a === f.path ? c.b : c.a; return `<a class="chip${c.degree >= 0.7 ? " red" : ""}" href="${fileLink(o)}">${esc(o)} ${(c.degree * 100).toFixed(0)}%</a>`; }).join("") || '<span class="muted mono">No coupled files</span>'}</div>
+          </section>
+        </div>
+      </div>`;
+    return mount(html, (root) => V.profile($("#profile", root), f.snap, f.times));
   }
 
   /* ---------- start ---------- */
