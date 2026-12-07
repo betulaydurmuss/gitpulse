@@ -505,7 +505,7 @@
 
   function floorplan(host, files, opts) {
     opts = opts || {};
-    const W = 900, H = 520, M = 34;
+    const W = 900, H = 600, M = 34;
     const svg = svgRoot(host, W, H, "Floor plan of the repository by directory");
     hatches(svg);
     const rooms = new Map();
@@ -534,8 +534,10 @@
         el("path", { d: `M${dx} ${dy} L${dx} ${dy - dw} A${dw} ${dw} 0 0 1 ${dx + dw} ${dy}`, class: "ink", "stroke-width": 0.8 }, g);
       }
       if (r.w > 60 && r.h > 34) {
-        text(g, r.x + 9, r.y + 19, r.name.toUpperCase(), { class: hotRoom ? "lbl red-text" : "lbl" });
-        text(g, r.x + 9, r.y + 33, `${fmt(r.value)} LN  ${r.files} F`, {});
+        const fit = Math.floor((r.w - 16) / 8.6);
+        const label = r.name.length > fit ? "\u2026" + r.name.slice(r.name.length - fit + 1) : r.name;
+        text(g, r.x + 9, r.y + 19, label.toUpperCase(), { class: hotRoom ? "lbl red-text" : "lbl" });
+        text(g, r.x + 9, r.y + 33, r.w > 100 ? `${fmt(r.value)} LN  ${r.files} F` : fmt(r.value), {});
         if (r.h > 60 && r.w > 110) text(g, r.x + 9, r.y + 47, `${Math.round((r.value / total) * 100)}% OF FLOOR`, {});
       } else if (r.w > 26 && r.h > 16) {
         text(g, r.x + 4, r.y + 13, String(i + 1), {});
