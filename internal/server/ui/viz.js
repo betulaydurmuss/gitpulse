@@ -708,5 +708,41 @@
     return svg;
   }
 
-  window.Viz = { city, floorplan, wiring, elevation, scatter, tip, untip, esc, fmt, base, district };
+  /* ---------- S-06: the last year as a survey grid ---------- */
+
+  function survey(host, days) {
+    const cell = 15, L = 34, T = 22;
+    const cols = Math.ceil((days.length + 7) / 7);
+    const W = L + cols * cell + 10, H = T + 7 * cell + 26;
+    const svg = svgRoot(host, W, H, "Commits per day over the last year");
+    if (!days.length) return svg;
+    const max = Math.max(1, ...days.map((d) => d.commits));
+    const first = new Date(days[0].date + "T00:00:00Z");
+    const offset = (first.getUTCDay() + 6) % 7;
+    ["MON", "", "WED", "", "FRI", "", "SUN"].forEach((d, i) => d && text(svg, L - 6, T + i * cell + cell / 2 + 3, d, { "text-anchor": "end" }));
+    let lastMonth = -1;
+    days.forEach((d, i) => {
+      const k = i + offset, c = Math.floor(k / 7), r = k % 7;
+      const x = L + c * cell + cell / 2, y = T + r * cell + cell / 2;
+      const dt = new Date(d.date + "T00:00:00Z");
+      if (dt.getUTCMonth() !== lastMonth && r === 0) {
+        lastMonth = dt.getUTCMonth();
+        text(svg, x - cell / 2, T - 8, dt.toLocaleString("en", { month: "short", timeZone: "UTC" }).toUpperCase(), {});
+      }
+      if (d.commits === 0) {
+        el("circle", { cx: x, cy: y, r: 0.9, fill: color("--ink-3") }, svg);
+      } else {
+        const rr = 1.8 + Math.sqrt(d.commits / max) * 4.8;
+        const c2 = el("circle", { cx: x, cy: y, r: rr, class: d.commits >= max * 0.75 ? "redline" : "ink", "stroke-width": 1.1 }, svg);
+        el("path", { d: `M${x - 1.5} ${y}H${x + 1.5}M${x} ${y - 1.5}V${y + 1.5}`, class: "ink", "stroke-width": 0.8 }, svg);
+        const hitC = el("circle", { cx: x, cy: y, r: cell / 2, fill: "transparent", class: "hit" }, svg);
+        hitC.addEventListener("mousemove", (ev) => tip(ev, `<b>${esc(d.date)}</b>${d.commits} commit${d.commits === 1 ? "" : "s"}`));
+        hitC.addEventListener("mouseleave", untip);
+        void c2;
+      }
+    });
+    return svg;
+  }
+
+  window.Viz = { city, floorplan, wiring, elevation, scatter, survey, tip, untip, esc, fmt, base, district };
 })();
