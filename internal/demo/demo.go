@@ -130,12 +130,13 @@ type Generator struct {
 	live  bool
 	n     int
 	alive map[string]bool
+	lines map[string]int
 	files []file
 }
 
 // New returns a generator; the same seed gives the same history.
 func New(seed uint64) *Generator {
-	return &Generator{rng: rand.New(rand.NewPCG(seed, seed^0xa0761d6478bd642f)), alive: map[string]bool{}, files: append([]file(nil), catalog...)} // #nosec G404 -- synthetic demo data
+	return &Generator{rng: rand.New(rand.NewPCG(seed, seed^0xa0761d6478bd642f)), alive: map[string]bool{}, lines: map[string]int{}, files: append([]file(nil), catalog...)} // #nosec G404 -- synthetic demo data
 }
 
 // History invents commits spanning the given duration before end, in
@@ -176,13 +177,14 @@ func (g *Generator) History(end time.Time, span time.Duration) []gitlog.Commit {
 				}
 			}
 			g.alive["internal/billing/gateway.go"] = g.alive["internal/billing/charge.go"]
+			g.lines["internal/billing/gateway.go"] = g.lines["internal/billing/charge.go"] + 2
 			delete(g.alive, "internal/billing/charge.go")
 		}
 		if !removed && frac > 0.48 {
 			removed = true
 			if g.alive["internal/legacy/xmlexport.go"] {
 				out = append(out, gitlog.Commit{Hash: g.hash(), Author: "Tomas Reyes", Email: "tomas@example.com", When: day.Add(16 * time.Hour),
-					Subject: "Drop XML export", Changes: []gitlog.Change{{Path: "internal/legacy/xmlexport.go", Deleted: 1 << 20}}})
+					Subject: "Drop XML export", Changes: []gitlog.Change{{Path: "internal/legacy/xmlexport.go", Deleted: g.lines["internal/legacy/xmlexport.go"]}}})
 				delete(g.alive, "internal/legacy/xmlexport.go")
 			}
 		}
@@ -267,13 +269,15 @@ func (g *Generator) commit(p *person, at time.Time, frac float64) gitlog.Commit 
 		if !g.alive[f.path] {
 			ch.Added = f.base
 			g.alive[f.path] = true
+			g.lines[f.path] = f.base
 		} else {
 			size := 4 + g.rng.IntN(36)
 			ch.Added = size
-			ch.Deleted = g.rng.IntN(size + 1)
+			ch.Deleted = min(g.rng.IntN(size+1), g.lines[f.path]-1)
 			if g.rng.IntN(25) == 0 {
 				ch.Added += 60 + g.rng.IntN(120) // a feature lands
 			}
+			g.lines[f.path] += ch.Added - ch.Deleted
 		}
 		c.Changes = append(c.Changes, ch)
 	}
