@@ -15,6 +15,7 @@
     owners: { no: "S-05", title: "Knowledge", scale: "NTS", render: owners },
     timeline: { no: "S-06", title: "Elevation", scale: "1 WK", render: timeline },
     file: { no: "D-01", title: "File detail", scale: "1:1", render: fileSheet },
+    author: { no: "D-02", title: "Person detail", scale: "1:1", render: authorSheet },
   };
 
   const state = { meta: null, head: "", cityCtl: null, sort: "hotspot", q: "", lastECN: null };
@@ -465,6 +466,59 @@
         </div>
       </div>`;
     return mount(html, (root) => V.profile($("#profile", root), f.snap, f.times));
+  }
+
+  /* ---------- D-02 author ---------- */
+  async function authorSheet(name) {
+    const a = await api("/api/author?name=" + encodeURIComponent(name));
+    const html = `
+      <div class="sheet-head">
+        <h1><small>${a.active ? "Active contributor" : "Departed: no commits within the stale window"}</small>${esc(a.name)}</h1>
+        <div class="tools"><a class="btn" href="#/owners">Back to knowledge map</a></div>
+      </div>
+      <div class="grid g-wide">
+        <div class="grid">
+          <section class="detail corner">
+            ${detailTitle(1, "D-02", "Weekly output")}
+            <div class="viz" id="aspark"></div>
+          </section>
+          <section class="detail bare">
+            ${detailTitle(2, "D-02", "Owned files", `${a.owned} in total`)}
+            <div class="scroll">
+              <table class="schedule compact">
+                <thead><tr><th>File</th><th class="n">Lines</th><th class="n">Share</th><th class="n">Others who know it</th></tr></thead>
+                <tbody>${a.owns.map((f) => `<tr data-href="${fileLink(f.path)}"><td class="path">${f.orphaned ? '<span class="delta">!</span>' : ""}${path(f.path)}</td><td class="n">${fmt(f.lines)}</td><td class="n">${(f.owner_share * 100).toFixed(0)}%</td><td class="n${f.bus_factor === 1 ? " red" : ""}">${f.bus_factor - 1}</td></tr>`).join("") || '<tr><td colspan="4" class="empty">Owns nothing outright</td></tr>'}</tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+        <div class="grid">
+          <section class="detail">
+            ${detailTitle(3, "D-02", "Record")}
+            <dl class="kv">
+              <dt>Email</dt><dd>${esc(a.email)}</dd>
+              <dt>Commits</dt><dd>${a.commits}</dd>
+              <dt>Lines</dt><dd>+${fmt(a.added)} / -${fmt(a.deleted)}</dd>
+              <dt>Files touched</dt><dd>${a.files}</dd>
+              <dt>Active days</dt><dd>${a.active_days}</dd>
+              <dt>First</dt><dd>${day(a.first)}</dd>
+              <dt>Last</dt><dd class="${a.active ? "" : "red"}">${day(a.last)} (${ago(a.last)})</dd>
+            </dl>
+          </section>
+          <section class="detail">
+            ${detailTitle(4, "D-02", "Scale rule", "commits by hour")}
+            <div class="viz" id="aruler"></div>
+          </section>
+          <section class="detail">
+            ${detailTitle(5, "D-02", "Also knows", "10%+ of files owned by others")}
+            <div class="chips">${a.knows.map((f) => `<a class="chip" href="${fileLink(f.path)}">${esc(f.path)}</a>`).join("") || '<span class="muted mono">Nothing beyond owned files</span>'}</div>
+          </section>
+        </div>
+      </div>`;
+    return mount(html, (root) => {
+      V.spark($("#aspark", root), a.weekly, 620, 120);
+      V.ruler($("#aruler", root), a.hours);
+    });
   }
 
   /* ---------- start ---------- */
