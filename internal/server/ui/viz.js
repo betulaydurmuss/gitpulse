@@ -111,5 +111,357 @@
     return g;
   }
 
-  window.Viz = { tip, untip, esc, fmt, base, district };
+  /* ---------- S-02: the isometric code city ---------- */
+
+  function cityLayout(buildings) {
+    const groups = new Map();
+    for (const b of buildings) {
+      const d = district(b.path);
+      if (!groups.has(d)) groups.set(d, []);
+      groups.get(d).push(b);
+    }
+    const gap = 1.4;
+    const districts = [];
+    for (const [name, items] of groups) {
+      for (const b of items) b.side = 2 + Math.sqrt(b.commits) * 1.15;
+      items.sort((a, b) => b.side - a.side || a.path.localeCompare(b.path));
+      const area = items.reduce((s, b) => s + (b.side + gap) * (b.side + gap), 0);
+      const width = Math.max(items[0].side + gap, Math.sqrt(area) * 1.15);
+      let x = 0, y = 0, row = 0;
+      for (const b of items) {
+        if (x > 0 && x + b.side > width) { x = 0; y += row + gap; row = 0; }
+        b.lx = x; b.ly = y;
+        x += b.side + gap;
+        row = Math.max(row, b.side);
+      }
+      districts.push({ name, items, w: width, d: y + row, lines: items.reduce((s, b) => s + b.lines, 0) });
+    }
+    districts.sort((a, b) => b.w * b.d - a.w * a.d || a.name.localeCompare(b.name));
+    const street = 4.5, pad = 1.6;
+    const total = districts.reduce((s, d) => s + (d.w + 2 * pad + street) * (d.d + 2 * pad + street), 0);
+    const width = Math.sqrt(total) * 1.1;
+    let x = 0, y = 0, row = 0;
+    for (const d of districts) {
+      const w = d.w + 2 * pad, dd = d.d + 2 * pad;
+      if (x > 0 && x + w > width) { x = 0; y += row + street; row = 0; }
+      d.x = x; d.y = y; d.pw = w; d.pd = dd;
+      for (const b of d.items) { b.x = x + pad + b.lx; b.y = y + pad + b.ly; }
+      x += w + street;
+      row = Math.max(row, dd);
+    }
+    return districts;
+  }
+
+  function city(canvas, data, opts) {
+    opts = opts || {};
+    const ctx = canvas.getContext("2d");
+    const bs = data.buildings.map((b) => Object.assign({}, b, { h: 0, from: 0, to: 0 }));
+    const districts = cityLayout(bs);
+    const snaps = data.times.length;
+    const byPath = new Map(bs.map((b) => [b.path, b]));
+    const hot = new Set(bs.slice().sort((a, b) => b.hotspot - a.hotspot).slice(0, 8).filter((b) => b.hotspot > 0.25).map((b) => b.path));
+    let maxLines = 1;
+    for (const b of bs) for (const v of b.snap || [b.lines]) maxLines = Math.max(maxLines, v);
+    let snap = snaps - 1;
+    let view = { s: 1, ox: 0, oy: 0, hk: 1 };
+    let hover = null;
+    let polys = [];
+    let anim = null;
+    let pulses = [];
+    let raf = 0;
+    let palette = {};
+
+    const sizeAt = (b, i) => (b.snap && b.snap.length ? b.snap[Math.max(0, Math.min(i, b.snap.length - 1))] : b.lines);
+    const heightOf = (lines) => (lines > 0 ? Math.sqrt(lines) : 0);
+    const C30 = Math.cos(Math.PI / 6), S30 = 0.5;
+
+    function fit() {
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const d of districts) {
+        for (const [gx, gy] of [[d.x, d.y], [d.x + d.pw, d.y], [d.x, d.y + d.pd], [d.x + d.pw, d.y + d.pd]]) {
+          const px = (gx - gy) * C30, py = (gx + gy) * S30;
+          minX = Math.min(minX, px); maxX = Math.max(maxX, px);
+          minY = Math.min(minY, py); maxY = Math.max(maxY, py);
+        }
+      }
+      const tallest = heightOf(maxLines);
+      const s = Math.min((w - 60) / (maxX - minX || 1), (h - 70) / (maxY - minY + tallest * 0.0001 + 1));
+      // Height gets whatever vertical room the plan leaves, capped.
+      const hk = Math.min(((h - 50) - (maxY - minY) * s * 0.92) / (tallest || 1), s * 1.6);
+      const usedH = (maxY - minY) * s + tallest * Math.max(hk, s * 0.25);
+      const s2 = usedH > h - 40 ? s * (h - 40) / usedH : s;
+      view = { s: s2, hk: Math.max(hk, s * 0.25) * (s2 / s), ox: w / 2 - ((minX + maxX) / 2) * s2, oy: h - 24 - maxY * s2 };
+      palette = { ink: color("--ink"), ink3: color("--ink-3"), line: color("--line"), faint: color("--faint"), red: color("--red"), wash: color("--red-wash"), paper: color("--paper-deep"), lift: color("--paper-lift") };
+    }
+
+    const P = (x, y, z) => [view.ox + (x - y) * C30 * view.s, view.oy + (x + y) * S30 * view.s - z * view.hk];
+
+    function face(pts) {
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+      ctx.closePath();
+    }
+
+    function hatchFace(pts, col) {
+      ctx.save();
+      face(pts);
+      ctx.clip();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 0.7;
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const [x, y] of pts) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
+      ctx.beginPath();
+      for (let x = minX - (maxY - minY); x < maxX; x += 4) { ctx.moveTo(x, maxY); ctx.lineTo(x + (maxY - minY), minY); }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function draw(now) {
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      ctx.clearRect(0, 0, w, h);
+      // District plates with dashed outlines and lettering.
+      ctx.lineWidth = 1;
+      for (const d of districts) {
+        const pts = [P(d.x, d.y, 0), P(d.x + d.pw, d.y, 0), P(d.x + d.pw, d.y + d.pd, 0), P(d.x, d.y + d.pd, 0)];
+        face(pts);
+        ctx.fillStyle = palette.faint;
+        ctx.globalAlpha = 0.35;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.setLineDash([5, 4]);
+        ctx.strokeStyle = palette.line;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = palette.ink3;
+        ctx.font = "10px " + getComputedStyle(document.body).getPropertyValue("--mono");
+        const [tx, ty] = P(d.x + d.pw * 0.02, d.y + d.pd, 0);
+        ctx.save();
+        ctx.translate(tx, ty + 12);
+        ctx.rotate(Math.atan2(-S30, C30) * -1);
+        ctx.fillText(d.name.toUpperCase(), 0, 0);
+        ctx.restore();
+      }
+      polys = [];
+      const order = bs.slice().sort((a, b) => (a.x + a.side / 2 + a.y + a.side / 2) - (b.x + b.side / 2 + b.y + b.side / 2));
+      for (const b of order) {
+        const s = b.side;
+        if (b.h <= 0.01) {
+          // An empty lot: the footprint is planned but nothing stands yet.
+          const pts = [P(b.x, b.y, 0), P(b.x + s, b.y, 0), P(b.x + s, b.y + s, 0), P(b.x, b.y + s, 0)];
+          face(pts);
+          ctx.setLineDash([2, 3]);
+          ctx.strokeStyle = palette.faint;
+          ctx.stroke();
+          ctx.setLineDash([]);
+          continue;
+        }
+        const z = b.h;
+        const top = [P(b.x, b.y, z), P(b.x + s, b.y, z), P(b.x + s, b.y + s, z), P(b.x, b.y + s, z)];
+        const left = [P(b.x, b.y + s, 0), P(b.x + s, b.y + s, 0), P(b.x + s, b.y + s, z), P(b.x, b.y + s, z)];
+        const right = [P(b.x + s, b.y, 0), P(b.x + s, b.y + s, 0), P(b.x + s, b.y + s, z), P(b.x + s, b.y, z)];
+        const isHot = hot.has(b.path);
+        const isHover = hover === b;
+        const stroke = isHot ? palette.red : palette.ink;
+        ctx.lineWidth = isHover ? 2.2 : 1;
+        if (b.orphaned) ctx.setLineDash([3, 2]);
+        for (const [pts, alpha] of [[left, 0.92], [right, 0.75], [top, 1]]) {
+          face(pts);
+          ctx.fillStyle = palette.paper;
+          ctx.fill();
+          if (isHot) {
+            ctx.fillStyle = palette.wash;
+            ctx.fill();
+          } else {
+            ctx.globalAlpha = alpha * 0.55;
+            ctx.fillStyle = palette.lift;
+            ctx.fill();
+            ctx.globalAlpha = 1;
+          }
+        }
+        if (isHot) hatchFace(right, palette.red);
+        else if (b.hotspot > 0.12) hatchFace(right, palette.line);
+        for (const pts of [left, right, top]) {
+          face(pts);
+          ctx.strokeStyle = stroke;
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+        // Floor lines on tall buildings, one per ~25% of height.
+        if (z * view.hk > 40) {
+          ctx.strokeStyle = isHot ? palette.red : palette.line;
+          ctx.lineWidth = 0.6;
+          ctx.beginPath();
+          for (let f = 0.25; f < 1; f += 0.25) {
+            const a = P(b.x, b.y + s, z * f), c = P(b.x + s, b.y + s, z * f), e = P(b.x + s, b.y, z * f);
+            ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.lineTo(e[0], e[1]);
+          }
+          ctx.stroke();
+        }
+        polys.push({ b, pts: [P(b.x, b.y, z), P(b.x + s, b.y, z), P(b.x + s, b.y, 0), P(b.x + s, b.y + s, 0), P(b.x, b.y + s, 0), P(b.x, b.y + s, z)] });
+      }
+      // Redline call-outs on the worst hotspots.
+      ctx.font = "10px " + getComputedStyle(document.body).getPropertyValue("--mono");
+      let n = 0;
+      for (const b of bs.filter((x) => hot.has(x.path) && x.h > 0.01).sort((a, c) => c.hotspot - a.hotspot).slice(0, 5)) {
+        n++;
+        const [tx, ty] = P(b.x + b.side / 2, b.y + b.side / 2, b.h);
+        const lx = tx + 26 + (n % 2) * 18, ly = ty - 28 - (n % 3) * 10;
+        ctx.strokeStyle = palette.red;
+        ctx.fillStyle = palette.red;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(tx, ty); ctx.lineTo(lx, ly); ctx.lineTo(lx + 8, ly);
+        ctx.stroke();
+        ctx.beginPath(); ctx.arc(tx, ty, 2.2, 0, Math.PI * 2); ctx.fill();
+        // Delta revision marker.
+        ctx.beginPath();
+        ctx.moveTo(lx + 10, ly + 6); ctx.lineTo(lx + 17, ly - 7); ctx.lineTo(lx + 24, ly + 6); ctx.closePath();
+        ctx.stroke();
+        ctx.fillText(String(n), lx + 14.5, ly + 4);
+        ctx.fillText(base(b.path), lx + 28, ly + 4);
+      }
+      // Change pulses: a ring spreading on the ground around a touched building.
+      const t = now || performance.now();
+      pulses = pulses.filter((p) => t - p.t0 < 1800);
+      for (const p of pulses) {
+        const b = byPath.get(p.path);
+        if (!b) continue;
+        const k = (t - p.t0) / 1800;
+        const cx = b.x + b.side / 2, cy = b.y + b.side / 2, r = b.side / 2 + k * 9;
+        ctx.beginPath();
+        for (let a = 0; a <= Math.PI * 2 + 0.01; a += Math.PI / 24) {
+          const [px, py] = P(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 0);
+          if (a === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.strokeStyle = palette.red;
+        ctx.globalAlpha = 1 - k;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    function targets(i, initial) {
+      for (const b of bs) {
+        b.from = initial ? 0 : b.h;
+        b.to = heightOf(sizeAt(b, i));
+      }
+    }
+
+    function animate(duration, stagger) {
+      cancelAnimationFrame(raf);
+      if (reduced() || duration === 0) {
+        for (const b of bs) b.h = b.to;
+        anim = null;
+        draw();
+        return;
+      }
+      const t0 = performance.now();
+      const maxD = Math.max(...bs.map((b) => b.x + b.y), 1);
+      anim = { t0, duration, stagger, maxD };
+      loop();
+    }
+
+    function loop() {
+      raf = requestAnimationFrame((now) => {
+        let busy = pulses.length > 0;
+        if (anim) {
+          let done = true;
+          for (const b of bs) {
+            const delay = anim.stagger ? ((b.x + b.y) / anim.maxD) * anim.stagger : 0;
+            let k = (now - anim.t0 - delay) / anim.duration;
+            k = Math.max(0, Math.min(1, k));
+            if (k < 1) done = false;
+            const e = 1 - Math.pow(1 - k, 3);
+            b.h = b.from + (b.to - b.from) * e;
+          }
+          if (done) anim = null;
+          busy = busy || !done;
+        }
+        draw(now);
+        if (busy) loop();
+      });
+    }
+
+    function hit(mx, my) {
+      for (let i = polys.length - 1; i >= 0; i--) {
+        const pts = polys[i].pts;
+        let inside = false;
+        for (let a = 0, b = pts.length - 1; a < pts.length; b = a++) {
+          const [xi, yi] = pts[a], [xj, yj] = pts[b];
+          if (yi > my !== yj > my && mx < ((xj - xi) * (my - yi)) / (yj - yi) + xi) inside = !inside;
+        }
+        if (inside) return polys[i].b;
+      }
+      return null;
+    }
+
+    function onMove(ev) {
+      const r = canvas.getBoundingClientRect();
+      const b = hit(ev.clientX - r.left, ev.clientY - r.top);
+      if (b !== hover) {
+        hover = b;
+        if (!anim) draw();
+      }
+      if (b) {
+        const size = sizeAt(b, snap);
+        tip(ev, `<b>${esc(b.path)}</b>${fmt(size)} lines at this point<br>${b.commits} commits in total, owner ${esc(b.owner)}` +
+          (hot.has(b.path) ? `<br><span class="red">hotspot ${b.hotspot.toFixed(2)}</span>` : "") +
+          (b.orphaned ? `<br><span class="red">owner has gone quiet</span>` : ""));
+      } else {
+        untip();
+      }
+    }
+    function onLeave() { hover = null; untip(); if (!anim) draw(); }
+    function onClick(ev) {
+      const r = canvas.getBoundingClientRect();
+      const b = hit(ev.clientX - r.left, ev.clientY - r.top);
+      if (b && opts.onPick) opts.onPick(b.path);
+    }
+
+    canvas.addEventListener("mousemove", onMove);
+    canvas.addEventListener("mouseleave", onLeave);
+    canvas.addEventListener("click", onClick);
+    const ro = new ResizeObserver(() => { fit(); draw(); });
+    ro.observe(canvas);
+
+    fit();
+    targets(snap, true);
+    animate(900, 900);
+
+    return {
+      districts: districts.length,
+      setSnap(i) {
+        snap = Math.max(0, Math.min(snaps - 1, i));
+        targets(snap, false);
+        animate(380, 0);
+      },
+      play(onStep) {
+        let i = 0;
+        const step = () => {
+          this.setSnap(i);
+          if (onStep) onStep(i);
+          if (++i < snaps) this._timer = setTimeout(step, reduced() ? 120 : 420);
+        };
+        clearTimeout(this._timer);
+        step();
+      },
+      stop() { clearTimeout(this._timer); },
+      pulse(paths) {
+        const t0 = performance.now();
+        for (const p of paths) if (byPath.has(p)) pulses.push({ path: p, t0 });
+        if (!reduced() && !anim) loop();
+      },
+      repaint() { fit(); draw(); },
+      destroy() { ro.disconnect(); cancelAnimationFrame(raf); clearTimeout(this._timer); untip(); },
+    };
+  }
+
+  window.Viz = { city, tip, untip, esc, fmt, base, district };
 })();
