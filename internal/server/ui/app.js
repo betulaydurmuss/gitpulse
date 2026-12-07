@@ -305,7 +305,7 @@
     const html = `
       <div class="sheet-head">
         <h1><small>Wiring diagram</small>Change coupling</h1>
-        <p>Two files are wired together when they keep changing in the same commits. Thick wires share many commits; red wires change together at least 70% of the time, which usually means a hidden dependency.</p>
+        <p>Two files are wired together when they keep changing in the same commits. Thick wires share many commits; red wires change together at least half of the time, which usually means a hidden dependency.</p>
       </div>
       <section class="detail corner">
         ${detailTitle(1, "S-04", "Wiring", `${Math.min(36, pairs.length)} strongest of ${pairs.length}`)}
@@ -316,7 +316,7 @@
         <div class="scroll">
           <table class="schedule">
             <thead><tr><th class="n">Shared</th><th class="n">Degree</th><th>File</th><th>Changes with</th></tr></thead>
-            <tbody>${pairs.slice(0, 120).map((p) => `<tr><td class="n">${p.shared}</td><td class="n${p.degree >= 0.7 ? " red" : ""}">${(p.degree * 100).toFixed(0)}%</td><td class="path"><a href="${fileLink(p.a)}">${path(p.a)}</a></td><td class="path"><a href="${fileLink(p.b)}">${path(p.b)}</a></td></tr>`).join("") || '<tr><td colspan="4" class="empty">No coupled files yet</td></tr>'}</tbody>
+            <tbody>${pairs.slice(0, 120).map((p) => `<tr><td class="n">${p.shared}</td><td class="n${p.degree >= 0.5 ? " red" : ""}">${(p.degree * 100).toFixed(0)}%</td><td class="path"><a href="${fileLink(p.a)}">${path(p.a)}</a></td><td class="path"><a href="${fileLink(p.b)}">${path(p.b)}</a></td></tr>`).join("") || '<tr><td colspan="4" class="empty">No coupled files yet</td></tr>'}</tbody>
           </table>
         </div>
       </section>`;
@@ -461,7 +461,7 @@
           </section>
           <section class="detail">
             ${detailTitle(5, "D-01", "Wired to", "changes with")}
-            <div class="chips">${f.coupled.map((c) => { const o = c.a === f.path ? c.b : c.a; return `<a class="chip${c.degree >= 0.7 ? " red" : ""}" href="${fileLink(o)}">${esc(o)} ${(c.degree * 100).toFixed(0)}%</a>`; }).join("") || '<span class="muted mono">No coupled files</span>'}</div>
+            <div class="chips">${f.coupled.map((c) => { const o = c.a === f.path ? c.b : c.a; return `<a class="chip${c.degree >= 0.5 ? " red" : ""}" href="${fileLink(o)}">${esc(o)} ${(c.degree * 100).toFixed(0)}%</a>`; }).join("") || '<span class="muted mono">No coupled files</span>'}</div>
           </section>
         </div>
       </div>`;

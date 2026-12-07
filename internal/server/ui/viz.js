@@ -568,7 +568,7 @@
     const gapX = (W - 80) / Math.max(1, nodes.length - 1);
     const xOf = new Map(nodes.map((n, i) => [n, 40 + i * gapX]));
     const maxSpan = Math.max(...top.map((p) => Math.abs(xOf.get(p.a) - xOf.get(p.b))));
-    const k = Math.min(1, 300 / (maxSpan / 2 || 1));
+    const k = Math.min(1, 230 / (maxSpan / 2 || 1));
     const baseY = Math.max(140, (maxSpan / 2) * k + 30);
     const H = baseY + 170;
     const svg = svgRoot(host, W, H, "Wiring diagram of files that change together");
@@ -580,7 +580,7 @@
     for (const p of top.slice().reverse()) {
       const x1 = Math.min(xOf.get(p.a), xOf.get(p.b)), x2 = Math.max(xOf.get(p.a), xOf.get(p.b));
       const rx = (x2 - x1) / 2, ry = rx * k;
-      const strong = p.degree >= 0.7;
+      const strong = p.degree >= 0.5;
       const path = el("path", {
         d: `M${x1} ${baseY} A${rx} ${ry} 0 0 1 ${x2} ${baseY}`,
         class: strong ? "redline hit" : "ink hit",
