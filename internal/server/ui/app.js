@@ -9,6 +9,7 @@
 
   const SHEETS = {
     plan: { no: "S-01", title: "Site plan", scale: "NTS", render: plan },
+    city: { no: "S-02", title: "Code city", scale: "ISO", render: city },
   };
 
   const state = { meta: null, head: "", cityCtl: null, sort: "hotspot", q: "", lastECN: null };
@@ -196,6 +197,43 @@
       </div>`;
     return mount(html, (root) => {
       V.floorplan($("#floor", root), files, { onPick: (dir) => { state.q = dir === "(root)" ? "" : dir + "/"; location.hash = "#/hotspots"; } });
+    });
+  }
+
+  /* ---------- S-02 code city ---------- */
+  async function city(_, quiet) {
+    if (quiet && state.cityCtl) return null;
+    const data = await api("/api/city");
+    if (!data.buildings.length) return `<div class="empty">No files to build yet</div>`;
+    const html = `
+      <div class="sheet-head">
+        <h1><small>Isometric projection</small>Code city</h1>
+        <p>Every file is a building on its directory's block. Footprint grows with how often the file changed, height with its size. Red buildings are the worst hotspots; dashed outlines belong to owners who have gone quiet. Drag the slider to watch the city get built.</p>
+      </div>
+      <div class="city-wrap">
+        <span class="city-note">${data.buildings.length} of ${data.total} files drawn</span>
+        <canvas id="city" aria-label="Isometric city of files; use the hotspot sheet for a table"></canvas>
+        <div class="city-bar">
+          <button type="button" class="btn" id="play">Build</button>
+          <input type="range" id="snap" min="0" max="${data.times.length - 1}" value="${data.times.length - 1}" aria-label="Point in history">
+          <output id="snap-out">${day(data.times[data.times.length - 1])}</output>
+          <div class="legend">
+            <span><i></i>file</span>
+            <span><i class="l-red"></i>hotspot</span>
+            <span><i class="l-dash"></i>orphaned</span>
+            <span><i class="l-fill"></i>block = directory</span>
+          </div>
+        </div>
+      </div>
+      <p class="foot-note">Change notices pulse a red ring around the buildings they touch. Click a building for its detail sheet.</p>`;
+    return mount(html, (root) => {
+      const ctl = V.city($("#city", root), data, { onPick: (p) => { location.hash = fileLink(p); } });
+      state.cityCtl = ctl;
+      const slider = $("#snap", root), out = $("#snap-out", root);
+      slider.addEventListener("input", () => { ctl.stop(); ctl.setSnap(Number(slider.value)); out.textContent = day(data.times[Number(slider.value)]); });
+      $("#play", root).addEventListener("click", () => {
+        ctl.play((i) => { slider.value = i; out.textContent = day(data.times[i]); });
+      });
     });
   }
 
