@@ -12,6 +12,7 @@
     city: { no: "S-02", title: "Code city", scale: "ISO", render: city },
     hotspots: { no: "S-03", title: "Hotspots", scale: "LOG", render: hotspots },
     coupling: { no: "S-04", title: "Coupling", scale: "NTS", render: coupling },
+    owners: { no: "S-05", title: "Knowledge", scale: "NTS", render: owners },
   };
 
   const state = { meta: null, head: "", cityCtl: null, sort: "hotspot", q: "", lastECN: null };
@@ -318,6 +319,58 @@
       </section>`;
     return mount(html, (root) => {
       V.wiring($("#wires", root), pairs, { onPick: (p) => { location.hash = fileLink(p); } });
+    });
+  }
+
+  /* ---------- S-05 knowledge ---------- */
+  async function owners() {
+    const [s, files] = await Promise.all([api("/api/summary"), api("/api/files?limit=5000&sort=lines")]);
+    const orphans = files.filter((f) => f.orphaned);
+    const lonely = files.filter((f) => f.bus_factor === 1 && !f.orphaned && f.lines >= 100).slice(0, 15);
+    const weekly = (name) => s.weeks.map((w) => w.by_author[name] || 0);
+    const html = `
+      <div class="sheet-head">
+        <h1><small>Who holds what</small>Knowledge map</h1>
+        <p>Ownership is each person's share of a file's churn. When the person who owns a file stops committing, nobody on the team really knows it any more.</p>
+      </div>
+      <div class="grid g-3">
+        <section class="detail corner">
+          ${detailTitle(1, "S-05", "Notes")}
+          <ol class="notes">
+            <li class="${s.bus_factor <= 2 ? "red" : ""}"><span><b>${s.bus_factor}</b>bus factor<small>fewest people who own half of the files</small></span></li>
+            <li><span><b>${s.active_authors}/${s.authors}</b>authors still active</span></li>
+            <li class="${orphans.length ? "red" : ""}"><span><b>${orphans.length}</b>orphaned files<small>${fmt(orphans.reduce((a, f) => a + f.lines, 0))} lines without an active owner</small></span></li>
+          </ol>
+        </section>
+        <section class="detail">
+          ${detailTitle(2, "S-05", "Orphaned files", "owner silent past the stale window")}
+          <div class="scroll">
+            <table class="schedule compact">
+              <thead><tr><th>File</th><th>Owner</th><th class="n">Lines</th><th>Last touched</th></tr></thead>
+              <tbody>${orphans.slice(0, 40).map((f) => `<tr data-href="${fileLink(f.path)}"><td class="path">${path(f.path)}</td><td class="red">${esc(f.owner)}</td><td class="n">${fmt(f.lines)}</td><td class="mono">${day(f.last)}</td></tr>`).join("") || '<tr><td colspan="4" class="empty">Every file has an active owner</td></tr>'}</tbody>
+            </table>
+          </div>
+        </section>
+        <section class="detail">
+          ${detailTitle(3, "S-05", "Single knower", "one person, 100+ lines")}
+          <table class="schedule compact">
+            <thead><tr><th>File</th><th>Only</th></tr></thead>
+            <tbody>${lonely.map((f) => `<tr data-href="${fileLink(f.path)}"><td class="path">${path(f.path)}</td><td>${esc(f.owner)}</td></tr>`).join("") || '<tr><td colspan="2" class="empty">None</td></tr>'}</tbody>
+          </table>
+        </section>
+      </div>
+      <h2 class="detail-title">${bubble(4, "S-05")}People</h2>
+      <div class="people">
+        ${s.people.map((a, i) => `
+          <a class="person${a.active ? "" : " gone"}" href="${authorLink(a.name)}">
+            <h3>${esc(a.name)}</h3>
+            <div class="meta">${day(a.first)} to ${day(a.last)}</div>
+            <div class="viz" data-spark="${i}"></div>
+            <div class="stats"><span><b>${a.commits}</b> commits</span><span><b>${a.owned}</b> owned</span><span><b>${a.active_days}</b> days</span></div>
+          </a>`).join("")}
+      </div>`;
+    return mount(html, (root) => {
+      root.querySelectorAll("[data-spark]").forEach((n) => V.spark(n, weekly(s.people[Number(n.dataset.spark)].name)));
     });
   }
 
