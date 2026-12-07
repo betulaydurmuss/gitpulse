@@ -1,0 +1,216 @@
+/* gitpulse panel: routing, data loading and the sheets. */
+(function () {
+  "use strict";
+
+  const V = window.Viz;
+  const esc = V.esc, fmt = V.fmt;
+  const $ = (s, r) => (r || document).querySelector(s);
+  const sheetEl = $("#sheet");
+
+  const SHEETS = {
+    plan: { no: "S-01", title: "Site plan", scale: "NTS", render: plan },
+  };
+
+  const state = { meta: null, head: "", cityCtl: null, sort: "hotspot", q: "", lastECN: null };
+
+  /* ---------- token and API ---------- */
+  const params = new URLSearchParams(location.search);
+  let token = "";
+  try {
+    if (params.get("token")) sessionStorage.setItem("gitpulse-token", params.get("token"));
+    token = sessionStorage.getItem("gitpulse-token") || "";
+  } catch (e) {
+    token = params.get("token") || "";
+  }
+
+  async function api(path) {
+    const res = await fetch(path, { headers: token ? { Authorization: "Bearer " + token } : {} });
+    if (!res.ok) {
+      let msg = res.status + " " + res.statusText;
+      try { msg = (await res.json()).error || msg; } catch (e) { /* not JSON */ }
+      throw new Error(msg);
+    }
+    return res.json();
+  }
+
+  /* ---------- helpers ---------- */
+  function day(s) { return s ? s.slice(0, 10) : "-"; }
+  function ago(s) {
+    const d = (Date.now() - new Date(s).getTime()) / 1000;
+    if (d < 90) return "just now";
+    if (d < 5400) return Math.round(d / 60) + " min ago";
+    if (d < 129600) return Math.round(d / 3600) + " h ago";
+    if (d < 86400 * 60) return Math.round(d / 86400) + " days ago";
+    return Math.round(d / (86400 * 30)) + " months ago";
+  }
+  function path(p) {
+    const i = p.lastIndexOf("/");
+    return i < 0 ? esc(p) : `<span>${esc(p.slice(0, i + 1))}</span>${esc(p.slice(i + 1))}`;
+  }
+  const fileLink = (p) => "#/file/" + encodeURIComponent(p);
+  const authorLink = (n) => "#/author/" + encodeURIComponent(n);
+
+  function bubble(n, sheet) { return `<span class="bubble"><span>${n}</span><span>${sheet}</span></span>`; }
+  function detailTitle(n, sheet, title, extra) {
+    return `<h2 class="detail-title">${bubble(n, sheet)}${esc(title)}${extra ? `<em>${extra}</em>` : ""}</h2>`;
+  }
+
+  // hydrate applies data-w widths through the CSSOM so no inline style
+  // attributes are needed under the content security policy.
+  function hydrate(root) {
+    root.querySelectorAll("[data-w]").forEach((n) => { n.style.width = Math.max(0, Math.min(100, Number(n.dataset.w))) + "%"; });
+  }
+
+  function rowLinks(root) {
+    root.querySelectorAll("tr[data-href]").forEach((tr) => {
+      tr.classList.add("row-link");
+      tr.tabIndex = 0;
+      tr.addEventListener("click", () => { location.hash = tr.dataset.href; });
+      tr.addEventListener("keydown", (e) => { if (e.key === "Enter") location.hash = tr.dataset.href; });
+    });
+  }
+
+  function dim(value, max, hot) {
+    const w = max > 0 ? (value / max) * 100 : 0;
+    return `<div class="dim${hot ? " hot" : ""}"><i data-w="${w.toFixed(1)}"></i></div>`;
+  }
+
+  function shareBar(authors) {
+    const top = authors.slice(0, 5);
+    const rest = authors.slice(5).reduce((s, a) => s + a.share, 0);
+    const segs = top.map((a) => ({ name: a.name, share: a.share }));
+    if (rest > 0.001) segs.push({ name: "others", share: rest });
+    const bar = segs.map((s) => `<span data-w="${(s.share * 100).toFixed(1)}" title="${esc(s.name)} ${(s.share * 100).toFixed(0)}%"></span>`).join("");
+    const key = segs.map((s, i) => `<span><i class="k${i}"></i>${esc(s.name)} ${(s.share * 100).toFixed(0)}%</span>`).join("");
+    return `<div class="share">${bar}</div><div class="share-key">${key}</div>`;
+  }
+
+  function setTitleBlock(sheet) {
+    $("#tb-title").textContent = sheet.title;
+    $("#tb-sheet").textContent = sheet.no;
+    $("#tb-scale").textContent = sheet.scale;
+    $("#tb-rev").textContent = state.head ? state.head.slice(0, 7) : "-";
+    $("#tb-date").textContent = new Date().toISOString().slice(0, 10);
+  }
+
+  function voidSheet(err) {
+    const t = $("#tpl-error").content.cloneNode(true);
+    t.querySelector(".void-msg").textContent = err.message || String(err);
+    sheetEl.textContent = "";
+    sheetEl.appendChild(t);
+  }
+
+  /* ---------- router ---------- */
+  let renderSeq = 0;
+  async function route(quiet) {
+    const parts = location.hash.replace(/^#\/?/, "").split("/");
+    const name = SHEETS[parts[0]] ? parts[0] : "plan";
+    const arg = parts.slice(1).map(decodeURIComponent).join("/");
+    const sheet = SHEETS[name];
+    document.querySelectorAll(".sheets a").forEach((a) => {
+      const on = a.dataset.sheet === name || (name === "file" && a.dataset.sheet === "hotspots") || (name === "author" && a.dataset.sheet === "owners");
+      a.classList.toggle("on", on);
+      if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    });
+    setTitleBlock(sheet);
+    const seq = ++renderSeq;
+    try {
+      const out = await sheet.render(arg, quiet);
+      if (seq !== renderSeq || out === null) return;
+      if (state.cityCtl) { state.cityCtl.destroy(); state.cityCtl = null; }
+      sheetEl.innerHTML = typeof out === "string" ? out : out.html;
+      if (out.after) out.after(sheetEl);
+      hydrate(sheetEl);
+      rowLinks(sheetEl);
+      if (!quiet) {
+        sheetEl.classList.remove("enter");
+        void sheetEl.offsetWidth;
+        sheetEl.classList.add("enter");
+        sheetEl.focus({ preventScroll: true });
+      }
+      document.title = `${sheet.title} - ${state.meta ? state.meta.name : "gitpulse"}`;
+    } catch (err) {
+      if (seq === renderSeq) voidSheet(err);
+    }
+  }
+
+  // mount hands the router a sheet to draw if it is still the current one.
+  function mount(html, after) {
+    return { html, after };
+  }
+
+  /* ---------- S-01 site plan ---------- */
+  async function plan() {
+    const [s, files] = await Promise.all([api("/api/summary"), api("/api/files?limit=5000")]);
+    state.head = s.head;
+    $("#tb-rev").textContent = s.head.slice(0, 7);
+    const span = Math.max(1, Math.round((new Date(s.last) - new Date(s.first)) / 86400000));
+    const totalLang = s.languages.reduce((a, l) => a + l.value, 0) || 1;
+    const maxHot = s.hotspots.length ? s.hotspots[0].hotspot : 1;
+    const html = `
+      <div class="sheet-head">
+        <h1><small>${esc(state.meta.repo)}</small>Site plan</h1>
+        <p>The repository as a building: rooms are directories sized by lines of code. Hatched red rooms hold a hotspot, a file that is both large and changed often.</p>
+      </div>
+      <div class="grid g-plan">
+        <div class="grid">
+          <section class="detail corner">
+            ${detailTitle(1, "S-01", "General notes")}
+            <ol class="notes">
+              <li><span><b>${fmt(s.commits)}</b>commits over ${span} days<small>${day(s.first)} to ${day(s.last)}</small></span></li>
+              <li><span><b>${s.authors}</b>authors, ${s.active_authors} active<small>active means a commit inside the stale window</small></span></li>
+              <li><span><b>${fmt(s.files)}</b>files, ${fmt(s.lines)} lines<small>estimated from the history; lock files and vendored code excluded</small></span></li>
+              <li class="${s.bus_factor <= 2 ? "red" : ""}"><span><b>${s.bus_factor}</b>bus factor<small>people whose departure would orphan half of the files</small></span></li>
+              <li class="${s.orphaned ? "red" : ""}"><span><b>${s.orphaned}</b>orphaned files<small>owned by someone who has gone quiet</small></span></li>
+              <li><span><b>${fmt(s.churn)}</b>lines of churn<small>every line ever added or removed</small></span></li>
+            </ol>
+          </section>
+          <section class="detail">
+            ${detailTitle(2, "S-01", "Material schedule")}
+            <table class="schedule compact">
+              <thead><tr><th>Material</th><th class="n">Lines</th><th>Share</th></tr></thead>
+              <tbody>${s.languages.slice(0, 8).map((l) => `<tr><td>${esc(l.name)}</td><td class="n">${fmt(l.value)}</td><td>${dim(l.value, totalLang)}</td></tr>`).join("")}</tbody>
+            </table>
+          </section>
+        </div>
+        <section class="detail corner">
+          ${detailTitle(3, "S-01", "Floor plan", "click a room to list its files")}
+          <div class="viz" id="floor"></div>
+        </section>
+      </div>
+      <div class="grid g-2" id="plan-low">
+        <section class="detail">
+          ${detailTitle(4, "S-01", "Revision schedule", "latest commits")}
+          <table class="schedule compact">
+            <thead><tr><th>Rev</th><th>Date</th><th>Description</th><th>By</th></tr></thead>
+            <tbody>${s.recent.map((c) => `<tr><td class="mono">${esc(c.hash.slice(0, 7))}</td><td class="mono">${day(c.when)}</td><td>${esc(c.subject)}</td><td><a href="${authorLink(c.author)}">${esc(c.author)}</a></td></tr>`).join("")}</tbody>
+          </table>
+        </section>
+        <section class="detail">
+          ${detailTitle(5, "S-03", "Redlined files", "top hotspots")}
+          <table class="schedule compact">
+            <thead><tr><th>File</th><th class="n">Commits</th><th>Score</th></tr></thead>
+            <tbody>${s.hotspots.slice(0, 8).map((f, i) => `<tr data-href="${fileLink(f.path)}"><td class="path">${i < 5 ? `<span class="delta">${i + 1}</span>` : ""}${path(f.path)}</td><td class="n">${f.commits}</td><td>${dim(f.hotspot, maxHot, i < 5)}</td></tr>`).join("")}</tbody>
+          </table>
+        </section>
+      </div>`;
+    return mount(html, (root) => {
+      V.floorplan($("#floor", root), files, { onPick: (dir) => { state.q = dir === "(root)" ? "" : dir + "/"; location.hash = "#/hotspots"; } });
+    });
+  }
+
+  /* ---------- start ---------- */
+  async function start() {
+    try {
+      state.meta = await api("/api/meta");
+      $("#repo-name").textContent = state.meta.name + (state.meta.mode === "demo" ? " (demo)" : "");
+      $("#tb-project").textContent = state.meta.name;
+    } catch (err) {
+      voidSheet(err);
+      return;
+    }
+    window.addEventListener("hashchange", () => route(false));
+    await route(false);
+  }
+  start();
+})();
