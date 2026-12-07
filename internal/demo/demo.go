@@ -142,7 +142,8 @@ func New(seed uint64) *Generator {
 // History invents commits spanning the given duration before end, in
 // chronological order.
 func (g *Generator) History(end time.Time, span time.Duration) []gitlog.Commit {
-	g.end, g.start = end.UTC(), end.UTC().Add(-span)
+	g.end = end.UTC()
+	g.start = g.end.Add(-span).Truncate(24 * time.Hour)
 	var out []gitlog.Commit
 	renamed, removed := false, false
 	for day := g.start; day.Before(g.end); day = day.AddDate(0, 0, 1) {
