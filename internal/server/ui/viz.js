@@ -609,5 +609,66 @@
     return svg;
   }
 
-  window.Viz = { city, floorplan, wiring, tip, untip, esc, fmt, base, district };
+  /* ---------- S-06: weekly activity as an elevation ---------- */
+
+  function elevation(host, weeks, people) {
+    const W = 1000, H = 360, L = 50, R = 20, T = 30, B = 70;
+    const svg = svgRoot(host, W, H, "Elevation of weekly commits");
+    const fills = hatches(svg);
+    if (!weeks.length) return svg;
+    const names = people.slice(0, 5).map((p) => p.name);
+    const maxC = Math.max(1, ...weeks.map((w) => w.commits));
+    const bw = (W - L - R) / weeks.length;
+    const y = (v) => H - B - (v / maxC) * (H - T - B);
+    const ground = H - B;
+    weeks.forEach((w, i) => {
+      let acc = 0;
+      const x = L + i * bw;
+      const segs = names.map((n) => w.by_author[n] || 0);
+      const other = w.commits - segs.reduce((a, b) => a + b, 0);
+      segs.push(other);
+      segs.forEach((v, j) => {
+        if (!v) return;
+        const y0 = y(acc), y1 = y(acc + v);
+        const fill = j === 0 ? color("--ink") : j < names.length ? fills[j] : "url(#h-earth)";
+        el("rect", { x: x + 0.5, y: y1, width: Math.max(0.5, bw - 1), height: y0 - y1, fill, stroke: color("--ink"), "stroke-width": bw > 6 ? 0.6 : 0, opacity: j === 0 ? 0.85 : 1 }, svg);
+        acc += v;
+      });
+      if (w.commits) {
+        const r = el("rect", { x, y: T, width: bw, height: ground - T, fill: "transparent", class: "hit" }, svg);
+        r.addEventListener("mousemove", (ev) => tip(ev, `<b>Week of ${esc(w.start.slice(0, 10))}</b>${w.commits} commits, +${fmt(w.added)} / -${fmt(w.deleted)} lines` +
+          Object.entries(w.by_author).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([n, c]) => `<br>${esc(n)}: ${c}`).join("")));
+        r.addEventListener("mouseleave", untip);
+      }
+    });
+    // Ground with earth hatch.
+    el("rect", { x: L - 10, y: ground, width: W - L - R + 20, height: 14, fill: "url(#h-earth)" }, svg);
+    el("line", { x1: L - 10, y1: ground, x2: W - R + 10, y2: ground, class: "ink", "stroke-width": 1.6 }, svg);
+    // Datum: the average week.
+    const avg = weeks.reduce((s, w) => s + w.commits, 0) / weeks.length;
+    el("line", { x1: L, y1: y(avg), x2: W - R, y2: y(avg), class: "redline", "stroke-dasharray": "8 4 2 4", "stroke-width": 1 }, svg);
+    text(svg, W - R, y(avg) - 4, `DATUM  AVG ${avg.toFixed(1)}/WK`, { "text-anchor": "end", class: "red-text" });
+    dimension(svg, L - 22, ground, L - 22, y(maxC), `${maxC} MAX`, true);
+    let lastMonth = "";
+    weeks.forEach((w, i) => {
+      const m = w.start.slice(0, 7);
+      if (m !== lastMonth && (i === 0 || Number(m.slice(5)) % 3 === 1)) {
+        const x = L + i * bw;
+        el("line", { x1: x, y1: ground + 14, x2: x, y2: ground + 22, class: "ink" }, svg);
+        text(svg, x + 2, ground + 34, m, {});
+      }
+      lastMonth = m;
+    });
+    const lg = el("g", { transform: `translate(${L} ${H - 18})` }, svg);
+    let lx = 0;
+    names.concat(["others"]).forEach((n, j) => {
+      const fill = j === 0 ? color("--ink") : j < names.length ? fills[j] : "url(#h-earth)";
+      el("rect", { x: lx, y: -9, width: 14, height: 10, fill, stroke: color("--ink"), "stroke-width": 0.7 }, lg);
+      text(lg, lx + 19, 0, n, {});
+      lx += 34 + Math.min(150, n.length * 6.2);
+    });
+    return svg;
+  }
+
+  window.Viz = { city, floorplan, wiring, elevation, tip, untip, esc, fmt, base, district };
 })();
