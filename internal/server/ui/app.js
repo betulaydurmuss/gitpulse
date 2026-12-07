@@ -562,6 +562,26 @@
     };
   }
 
+  /* ---------- print mode ---------- */
+  const printBtn = $("#print-mode");
+  function applyPrint(mode) {
+    if (mode === "white") document.documentElement.dataset.print = "white";
+    else delete document.documentElement.dataset.print;
+    printBtn.setAttribute("aria-pressed", String(mode === "white"));
+    printBtn.textContent = mode === "white" ? "Blueprint" : "Whiteprint";
+  }
+  let print = "blue";
+  try { print = localStorage.getItem("gitpulse-print") || "blue"; } catch (e) { /* storage blocked */ }
+  if (params.get("print")) print = params.get("print");
+  applyPrint(print);
+  printBtn.addEventListener("click", () => {
+    print = print === "white" ? "blue" : "white";
+    try { localStorage.setItem("gitpulse-print", print); } catch (e) { /* storage blocked */ }
+    applyPrint(print);
+    if (state.cityCtl) state.cityCtl.repaint();
+    route(true);
+  });
+
   /* ---------- start ---------- */
   async function start() {
     try {
