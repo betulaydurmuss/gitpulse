@@ -194,6 +194,7 @@ h2.detail-title em { font-style: normal; font: 11px var(--mono); letter-spacing:
 .g-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .g-plan { grid-template-columns: minmax(260px, 1fr) minmax(0, 2.2fr); }
 .g-wide { grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); }
+.g-own { grid-template-columns: minmax(0, .9fr) minmax(0, 1.5fr) minmax(0, 1.2fr); }
 .detail { border: 1px solid var(--line); padding: 14px 16px 16px; position: relative; background: color-mix(in srgb, var(--paper) 70%, transparent); }
 .detail.bare { border: 0; padding: 0; background: none; }
 .corner::before, .corner::after { content: ""; position: absolute; width: 10px; height: 10px; border: 0 solid var(--ink); }
@@ -355,7 +356,7 @@ a.chip:hover { border-color: var(--ink); }
 .right { text-align: right; }
 
 @media (max-width: 1100px) {
-  .g-plan, .g-wide, .g-3 { grid-template-columns: 1fr; }
+  .g-plan, .g-wide, .g-3, .g-own { grid-template-columns: 1fr; }
 }
 @media (max-width: 760px) {
   .strip { flex-wrap: wrap; padding: 0 12px; }

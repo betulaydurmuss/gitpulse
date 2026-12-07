@@ -336,7 +336,7 @@
         <h1><small>Who holds what</small>Knowledge map</h1>
         <p>Ownership is each person's share of a file's churn. When the person who owns a file stops committing, nobody on the team really knows it any more.</p>
       </div>
-      <div class="grid g-3">
+      <div class="grid g-3 g-own">
         <section class="detail corner">
           ${detailTitle(1, "S-05", "Notes")}
           <ol class="notes">
