@@ -276,7 +276,7 @@ svg .lbl { font-family: var(--letter); letter-spacing: .14em; text-transform: up
 svg .ink { stroke: var(--ink); fill: none; }
 svg .dim-line { stroke: var(--ink-3); fill: none; stroke-width: 1; }
 svg .faint { stroke: var(--faint); fill: none; }
-svg .redline { stroke: var(--red); fill: none; stroke-width: 1.5; }
+svg .redline { stroke: var(--red); fill: none; }
 svg .red-fill { fill: var(--red); }
 svg .red-text { fill: var(--red); }
 svg .hit { cursor: pointer; }
