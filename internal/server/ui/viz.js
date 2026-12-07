@@ -744,5 +744,58 @@
     return svg;
   }
 
-  window.Viz = { city, floorplan, wiring, elevation, scatter, survey, tip, untip, esc, fmt, base, district };
+  /* ---------- small drawings ---------- */
+
+  // profile draws a file's size over time as a section with hatched fill.
+  function profile(host, values, times) {
+    const W = 620, H = 200, L = 46, R = 14, T = 20, B = 30;
+    const svg = svgRoot(host, W, H, "File size over time");
+    hatches(svg);
+    if (!values || !values.length) return svg;
+    const max = Math.max(1, ...values);
+    const x = (i) => L + (i / Math.max(1, values.length - 1)) * (W - L - R);
+    const y = (v) => H - B - (v / max) * (H - T - B);
+    const pts = values.map((v, i) => `${x(i)},${y(v)}`);
+    el("path", { d: `M${x(0)},${H - B} L${pts.join(" L")} L${x(values.length - 1)},${H - B} Z`, fill: "url(#h-ne)", opacity: 0.6 }, svg);
+    el("polyline", { points: pts.join(" "), class: "ink", "stroke-width": 1.8 }, svg);
+    el("line", { x1: L, y1: H - B, x2: W - R, y2: H - B, class: "ink", "stroke-width": 1.4 }, svg);
+    dimension(svg, L - 16, H - B, L - 16, y(max), fmt(max), true);
+    if (times && times.length) {
+      text(svg, L, H - 10, times[0].slice(0, 10), {});
+      text(svg, W - R, H - 10, times[times.length - 1].slice(0, 10), { "text-anchor": "end" });
+    }
+    return svg;
+  }
+
+  // ruler draws 24 hourly ticks like the edge of a scale rule.
+  function ruler(host, hours) {
+    const W = 480, H = 86, L = 12, R = 12;
+    const svg = svgRoot(host, W, H, "Commits by hour of day");
+    const max = Math.max(1, ...hours);
+    const step = (W - L - R) / 24;
+    el("line", { x1: L, y1: 60, x2: W - R, y2: 60, class: "ink", "stroke-width": 1.2 }, svg);
+    hours.forEach((v, i) => {
+      const x = L + i * step + step / 2;
+      const h = 4 + (v / max) * 44;
+      el("line", { x1: x, y1: 60, x2: x, y2: 60 - h, class: v >= max * 0.8 ? "redline" : "ink", "stroke-width": Math.max(2, step * 0.45) }, svg);
+      if (i % 3 === 0) text(svg, x, 76, String(i).padStart(2, "0"), { "text-anchor": "middle" });
+      const r = el("rect", { x: x - step / 2, y: 8, width: step, height: 56, fill: "transparent", class: "hit" }, svg);
+      r.addEventListener("mousemove", (ev) => tip(ev, `<b>${String(i).padStart(2, "0")}:00 to ${String(i).padStart(2, "0")}:59</b>${v} commits`));
+      r.addEventListener("mouseleave", untip);
+    });
+    return svg;
+  }
+
+  function spark(host, values, w, h) {
+    w = w || 220; h = h || 34;
+    const svg = svgRoot(host, w, h, "Weekly commits");
+    if (!values.length) return svg;
+    const max = Math.max(1, ...values);
+    const pts = values.map((v, i) => `${(i / Math.max(1, values.length - 1)) * (w - 2) + 1},${h - 2 - (v / max) * (h - 6)}`);
+    el("line", { x1: 0, y1: h - 1.5, x2: w, y2: h - 1.5, class: "faint" }, svg);
+    el("polyline", { points: pts.join(" "), class: "ink", "stroke-width": 1.2 }, svg);
+    return svg;
+  }
+
+  window.Viz = { city, floorplan, wiring, elevation, scatter, survey, profile, ruler, spark, tip, untip, esc, fmt, base, district };
 })();
